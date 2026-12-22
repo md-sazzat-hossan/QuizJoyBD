@@ -12,9 +12,9 @@ object AdConfig {
     const val SKIP_DELAY_SECONDS = 5
 
     // Replace with your live Unity Ads Game ID & Interstitial Placement ID
-    const val UNITY_GAME_ID = "YOUR_UNITY_GAME_ID"
+    const val UNITY_GAME_ID = "800550994"
     const val UNITY_INTERSTITIAL_PLACEMENT = "Interstitial_Android"
-    const val TEST_MODE = true
+    const val TEST_MODE = false
 }
 
 interface InterstitialAdController {
