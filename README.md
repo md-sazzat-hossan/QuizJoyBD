@@ -70,12 +70,12 @@ firestore.test.js                    # Emulator security rules unit tests
 
 ## Unity Ads ইন্টিগ্রেশন গাইড
 
-1. [Unity Dashboard](https://dashboard.unity3d.com/) থেকে নতুন প্রজেক্ট তৈরি করে **Android Game ID** এবং **Interstitial Placement ID** (`Interstitial_Android`) নিন।
+1. [Unity Dashboard](https://dashboard.unity3d.com/) থেকে আপনার **Android Game ID** (`800550994`) এবং **Interstitial Placement ID** (`Ads-1`) যাচাই করুন।
 2. `app/build.gradle.kts` এর `dependencies` ব্লকে যোগ করুন:
    ```kotlin
    implementation("com.unity3d.ads:unity-ads:4.12.5")
    ```
-3. `AdManager.kt` ফাইলে `UNITY_GAME_ID` এবং `TEST_MODE = false` সেট করুন।
+3. `AdManager.kt` ফাইলে `UNITY_GAME_ID = "800550994"`, `UNITY_INTERSTITIAL_PLACEMENT = "Ads-1"` এবং `TEST_MODE = false` সেট করা আছে।
 4. `MainActivity.kt` এর `onCreate()`-এ `UnityAds.initialize(this, AdConfig.UNITY_GAME_ID, AdConfig.TEST_MODE)` কল করুন এবং ৫ কুইজ পর `UnityAds.show(activity, AdConfig.UNITY_INTERSTITIAL_PLACEMENT, ...)` দেখান।
 
 ---

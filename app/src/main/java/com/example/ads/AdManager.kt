@@ -11,9 +11,9 @@ object AdConfig {
     const val QUIZZES_BEFORE_AD = 5
     const val SKIP_DELAY_SECONDS = 5
 
-    // Replace with your live Unity Ads Game ID & Interstitial Placement ID
+    // Unity Ads Game ID & Interstitial Placement ID
     const val UNITY_GAME_ID = "800550994"
-    const val UNITY_INTERSTITIAL_PLACEMENT = "Interstitial_Android"
+    const val UNITY_INTERSTITIAL_PLACEMENT = "Ads-1"
     const val TEST_MODE = false
 }
 
