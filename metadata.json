@@ -1,0 +1,6 @@
+{
+  "name": "কুইজ জয়",
+  "description": "প্রতিদিনের কুইজ খেলা, লাইভ লিডারবোর্ড, মাসিক হুইল স্পিন ও স্ক্র্যাচ কার্ড রিওয়ার্ড এবং রেফারেল সিস্টেমসহ বাংলা কুইজ অ্যাপ।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

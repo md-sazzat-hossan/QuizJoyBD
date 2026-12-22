@@ -1,0 +1,126 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile, lifetime quiz statistics, streak, and referral metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Public display name shown on leaderboard." },
+        "referralCode": { "type": "string", "description": "Unique immutable referral code generated for the user." },
+        "referredByCode": { "type": "string", "description": "Optional referral code used once by this user." },
+        "totalCorrect": { "type": "integer", "description": "Lifetime correct quiz answers." },
+        "totalWrong": { "type": "integer", "description": "Lifetime wrong quiz answers." },
+        "totalAnswered": { "type": "integer", "description": "Lifetime total quiz questions answered." },
+        "streakDays": { "type": "integer", "description": "Consecutive daily quiz play streak." },
+        "lastPlayedDate": { "type": "string", "description": "Optional last quiz play date in YYYY-MM-DD format." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update." }
+      },
+      "required": ["userId", "displayName", "referralCode", "totalCorrect", "totalWrong", "totalAnswered", "streakDays", "createdAt", "updatedAt"]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "Immutable mapping from a shareable referral code to the owning Firebase UID.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "code": { "type": "string", "description": "Uppercase alphanumeric referral code." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["ownerId", "code", "createdAt"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "Verified one-time referral record linking a referrer and a referred user.",
+      "type": "object",
+      "properties": {
+        "referrerId": { "type": "string", "description": "UID of the user who shared the referral code." },
+        "referredUserId": { "type": "string", "description": "UID of the user who redeemed the referral code." },
+        "code": { "type": "string", "description": "Referral code that was redeemed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["referrerId", "referredUserId", "code", "createdAt"]
+    },
+    "MonthlyScore": {
+      "title": "MonthlyScore",
+      "description": "Non-PII monthly leaderboard score entry reset automatically each calendar month.",
+      "type": "object",
+      "properties": {
+        "monthKey": { "type": "string", "description": "Month identifier in YYYY-MM format." },
+        "userId": { "type": "string", "description": "Participant Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Public participant name." },
+        "score": { "type": "integer", "description": "Current monthly score (+2 correct, -1 wrong, minimum 0)." },
+        "correctCount": { "type": "integer", "description": "Correct answers this month." },
+        "wrongCount": { "type": "integer", "description": "Wrong answers this month." },
+        "answeredCount": { "type": "integer", "description": "Total answers this month." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update." }
+      },
+      "required": ["monthKey", "userId", "displayName", "score", "correctCount", "wrongCount", "answeredCount", "createdAt", "updatedAt"]
+    },
+    "RewardClaim": {
+      "title": "RewardClaim",
+      "description": "Monthly prize wheel spin and scratch card claim record for top 3 eligible participants.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Claimant Firebase Auth UID." },
+        "monthKey": { "type": "string", "description": "Reward month in YYYY-MM format." },
+        "prizeType": { "type": "string", "enum": ["RECHARGE", "MINUTES", "DATA"], "description": "Won reward card type." },
+        "prizeLabel": { "type": "string", "description": "Display label for the prize." },
+        "claimCode": { "type": "string", "description": "Reference voucher code shown on the scratch card." },
+        "rank": { "type": "integer", "description": "Verified rank between 1 and 3." },
+        "referralCount": { "type": "integer", "description": "Verified referral count (>= 5)." },
+        "participantCount": { "type": "integer", "description": "Monthly participant count (>= 100)." },
+        "scratched": { "type": "boolean", "description": "Whether the user has scratched off the card." },
+        "status": { "type": "string", "enum": ["PENDING_VERIFICATION", "SCRATCHED"], "description": "Claim lifecycle status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update." }
+      },
+      "required": ["userId", "monthKey", "prizeType", "prizeLabel", "claimCode", "rank", "referralCount", "participantCount", "scratched", "status", "createdAt", "updatedAt"]
+    },
+    "QuizHistoryEntry": {
+      "title": "QuizHistoryEntry",
+      "description": "Individual daily quiz answer record for score tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "questionId": { "type": "string", "description": "Identifier of the answered quiz question." },
+        "category": { "type": "string", "description": "Question category label." },
+        "selectedOption": { "type": "integer", "description": "Chosen option index (0-3)." },
+        "correct": { "type": "boolean", "description": "Whether the selected option was correct." },
+        "pointsDelta": { "type": "integer", "description": "Score change (+2 or -1)." },
+        "dateKey": { "type": "string", "description": "Date in YYYY-MM-DD format." },
+        "monthKey": { "type": "string", "description": "Month in YYYY-MM format." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["userId", "questionId", "category", "selectedOption", "correct", "pointsDelta", "dateKey", "monthKey", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and quiz stats."
+    },
+    "/referral_codes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCode" },
+      "description": "Lookup table mapping referral codes to owning UIDs."
+    },
+    "/referrals/{referredUserId}": {
+      "schema": { "$ref": "#/entities/Referral" },
+      "description": "One-time verified referral records."
+    },
+    "/months/{monthKey}/scores/{userId}": {
+      "schema": { "$ref": "#/entities/MonthlyScore" },
+      "description": "Live monthly leaderboard entries (resets per YYYY-MM bucket)."
+    },
+    "/users/{userId}/rewards/{monthKey}": {
+      "schema": { "$ref": "#/entities/RewardClaim" },
+      "description": "Owner-only monthly wheel spin and scratch card claims."
+    },
+    "/users/{userId}/quiz_history/{entryId}": {
+      "schema": { "$ref": "#/entities/QuizHistoryEntry" },
+      "description": "Owner-only quiz answer history log."
+    }
+  }
+}

@@ -1,0 +1,251 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMonthKey(monthKey) {
+      return monthKey is string && monthKey.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 16 && code.matches('^[A-Z0-9]+$');
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             isValidCode(data.referralCode) &&
+             (!('referredByCode' in data) || isValidCode(data.referredByCode)) &&
+             data.totalCorrect is int && data.totalCorrect >= 0 && data.totalCorrect <= 1000000 &&
+             data.totalWrong is int && data.totalWrong >= 0 && data.totalWrong <= 1000000 &&
+             data.totalAnswered is int && data.totalAnswered >= 0 && data.totalAnswered <= 2000000 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 36500 &&
+             (!('lastPlayedDate' in data) || isValidDateKey(data.lastPlayedDate)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidReferralCode(data) {
+      return data.ownerId is string && data.ownerId == request.auth.uid &&
+             isValidCode(data.code) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidReferral(data) {
+      return data.referrerId is string && data.referrerId.size() >= 1 && data.referrerId.size() <= 128 &&
+             data.referredUserId is string && data.referredUserId == request.auth.uid &&
+             data.referrerId != request.auth.uid &&
+             isValidCode(data.code) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidMonthlyScore(data) {
+      return isValidMonthKey(data.monthKey) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.score is int && data.score >= 0 && data.score <= 200000 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100000 &&
+             data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 100000 &&
+             data.answeredCount is int && data.answeredCount >= 0 && data.answeredCount <= 200000 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidReward(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidMonthKey(data.monthKey) &&
+             data.prizeType in ['RECHARGE', 'MINUTES', 'DATA'] &&
+             data.prizeLabel is string && data.prizeLabel.size() >= 1 && data.prizeLabel.size() <= 80 &&
+             data.claimCode is string && data.claimCode.size() >= 6 && data.claimCode.size() <= 32 &&
+             data.rank is int && data.rank >= 1 && data.rank <= 3 &&
+             data.referralCount is int && data.referralCount >= 5 && data.referralCount <= 100000 &&
+             data.participantCount is int && data.participantCount >= 100 && data.participantCount <= 10000000 &&
+             data.scratched is bool &&
+             data.status in ['PENDING_VERIFICATION', 'SCRATCHED'] &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidQuizHistory(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.questionId is string && data.questionId.size() >= 1 && data.questionId.size() <= 64 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.selectedOption is int && data.selectedOption >= 0 && data.selectedOption <= 3 &&
+             data.correct is bool &&
+             data.pointsDelta is int && (data.pointsDelta == 2 || data.pointsDelta == -1) &&
+             isValidDateKey(data.dateKey) &&
+             isValidMonthKey(data.monthKey) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- /users/{userId} (Owner-only profile & stats) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'referralCode', 'totalCorrect', 'totalWrong', 'totalAnswered', 'streakDays', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'referralCode', 'referredByCode', 'totalCorrect', 'totalWrong', 'totalAnswered', 'streakDays', 'lastPlayedDate', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().referralCode == existing().referralCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       (!('referredByCode' in existing()) || incoming().referredByCode == existing().referredByCode) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'referredByCode', 'totalCorrect', 'totalWrong', 'totalAnswered', 'streakDays', 'lastPlayedDate', 'updatedAt']);
+
+      allow delete: if false;
+
+      // --- /users/{userId}/rewards/{monthKey} (Owner-only monthly rewards) ---
+      match /rewards/{monthKey} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidMonthKey(monthKey) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidMonthKey(monthKey) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['userId', 'monthKey', 'prizeType', 'prizeLabel', 'claimCode', 'rank', 'referralCount', 'participantCount', 'scratched', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'monthKey', 'prizeType', 'prizeLabel', 'claimCode', 'rank', 'referralCount', 'participantCount', 'scratched', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().monthKey == monthKey &&
+                         incoming().status == 'PENDING_VERIFICATION' &&
+                         incoming().scratched == false &&
+                         incoming().createdAt <= request.time &&
+                         isValidReward(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidMonthKey(monthKey) &&
+                         isValidReward(incoming()) &&
+                         request.auth.uid == userId &&
+                         existing().status == 'PENDING_VERIFICATION' &&
+                         incoming().userId == existing().userId &&
+                         incoming().monthKey == existing().monthKey &&
+                         incoming().prizeType == existing().prizeType &&
+                         incoming().prizeLabel == existing().prizeLabel &&
+                         incoming().claimCode == existing().claimCode &&
+                         incoming().rank == existing().rank &&
+                         incoming().referralCount == existing().referralCount &&
+                         incoming().participantCount == existing().participantCount &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().scratched == true &&
+                         incoming().status == 'SCRATCHED' &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['scratched', 'status', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // --- /users/{userId}/quiz_history/{entryId} (Owner-only quiz history log) ---
+      match /quiz_history/{entryId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(entryId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(entryId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['userId', 'questionId', 'category', 'selectedOption', 'correct', 'pointsDelta', 'dateKey', 'monthKey', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'questionId', 'category', 'selectedOption', 'correct', 'pointsDelta', 'dateKey', 'monthKey', 'createdAt']) &&
+                         isValidQuizHistory(incoming());
+
+        allow update, delete: if false;
+      }
+    }
+
+    // --- /referral_codes/{code} ---
+    match /referral_codes/{code} {
+      allow get: if isSignedIn() && isValidId(code);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(code) &&
+                       incoming().keys().hasAll(['ownerId', 'code', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'code', 'createdAt']) &&
+                       incoming().code == code &&
+                       isValidReferralCode(incoming());
+
+      allow update, delete: if false;
+    }
+
+    // --- /referrals/{referredUserId} ---
+    match /referrals/{referredUserId} {
+      allow get: if isSignedIn() && isValidId(referredUserId) &&
+                    (existing().referrerId == request.auth.uid || existing().referredUserId == request.auth.uid);
+      allow list: if isSignedIn() &&
+                     (resource.data.referrerId == request.auth.uid || resource.data.referredUserId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(referredUserId) &&
+                       request.auth.uid == referredUserId &&
+                       incoming().keys().hasAll(['referrerId', 'referredUserId', 'code', 'createdAt']) &&
+                       incoming().keys().hasOnly(['referrerId', 'referredUserId', 'code', 'createdAt']) &&
+                       isValidReferral(incoming()) &&
+                       exists(/databases/$(database)/documents/referral_codes/$(incoming().code)) &&
+                       get(/databases/$(database)/documents/referral_codes/$(incoming().code)).data.ownerId == incoming().referrerId;
+
+      allow update, delete: if false;
+    }
+
+    // --- /months/{monthKey}/scores/{userId} (Live non-PII monthly leaderboard) ---
+    match /months/{monthKey}/scores/{userId} {
+      allow get: if isSignedIn() && isValidMonthKey(monthKey) && isValidId(userId);
+      allow list: if isSignedIn() && isValidMonthKey(monthKey) && resource.data.score >= 0;
+
+      allow create: if isSignedIn() &&
+                       isValidMonthKey(monthKey) &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['monthKey', 'userId', 'displayName', 'score', 'correctCount', 'wrongCount', 'answeredCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['monthKey', 'userId', 'displayName', 'score', 'correctCount', 'wrongCount', 'answeredCount', 'createdAt', 'updatedAt']) &&
+                       incoming().monthKey == monthKey &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().createdAt <= request.time &&
+                       isValidMonthlyScore(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidMonthKey(monthKey) &&
+                       isValidId(userId) &&
+                       isValidMonthlyScore(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().monthKey == existing().monthKey &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'score', 'correctCount', 'wrongCount', 'answeredCount', 'updatedAt']);
+
+      allow delete: if false;
+    }
+  }
+}
