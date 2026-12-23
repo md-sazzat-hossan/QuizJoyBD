@@ -102,22 +102,35 @@ jobs:
 
       - name: Prepare debug keystore
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ] && base64 -d debug.keystore.base64 > debug.keystore; then
-              echo "Decoded debug.keystore from debug.keystore.base64"
-            else
-              rm -f debug.keystore
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
+          KEYSTORE_SOURCE=""
+          if [ -f debug.keystore ]; then
+            KEYSTORE_SOURCE="repo debug.keystore"
+          elif [ -f debug.keystore.base64 ] && base64 -d debug.keystore.base64 > debug.keystore; then
+            KEYSTORE_SOURCE="decoded from debug.keystore.base64"
+          else
+            rm -f debug.keystore
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            KEYSTORE_SOURCE="generated fresh in CI (add this SHA-1 to Firebase Console!)"
           fi
+          FINGERPRINTS=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | grep -E "SHA1:|SHA256:" || true)
+          echo "Keystore source: $KEYSTORE_SOURCE"
+          echo "$FINGERPRINTS"
+          {
+            echo "### Signing Keystore Fingerprints"
+            echo "- Source: $KEYSTORE_SOURCE"
+            echo '```'
+            echo "$FINGERPRINTS"
+            echo '```'
+            echo "For Google Sign-In to work on this APK, add the SHA-1 above in **Firebase Console → Project Settings → Android app (`com.aistudio.quizjoy.bnqxzr`)**."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build Debug APK
         run: |

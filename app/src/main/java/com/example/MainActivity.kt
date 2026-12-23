@@ -5,22 +5,38 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Leaderboard
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Quiz
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -28,8 +44,13 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,10 +78,12 @@ import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOutFromGoogle
 import com.example.ui.components.AdInterstitialDialog
 import com.example.ui.screens.LeaderboardScreen
+import com.example.ui.screens.PracticeQuizHost
 import com.example.ui.screens.ProfileReferralScreen
 import com.example.ui.screens.QuizHomeScreen
 import com.example.ui.screens.RewardsScreen
 import com.example.ui.theme.QuizJoyTheme
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 
@@ -90,6 +113,31 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppContent() {
+    val context = LocalContext.current
+    val isFirebaseReady = remember(context) {
+        try {
+            FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    var showPracticeMode by remember { mutableStateOf(false) }
+
+    if (!isFirebaseReady) {
+        if (showPracticeMode) {
+            PracticeQuizHost(
+                onExitToAuth = { showPracticeMode = false },
+                isFirebaseMissing = true
+            )
+        } else {
+            FirebaseConfigMissingScreen(
+                onPlayPracticeMode = { showPracticeMode = true }
+            )
+        }
+        return
+    }
+
     val auth = remember { FirebaseAuth.getInstance() }
     var currentUser by remember { mutableStateOf(auth.currentUser) }
 
@@ -103,7 +151,20 @@ private fun AppContent() {
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = auth.currentUser })
+        if (showPracticeMode) {
+            PracticeQuizHost(
+                onExitToAuth = { showPracticeMode = false },
+                isFirebaseMissing = false
+            )
+        } else {
+            AuthScreen(
+                onAuthSuccess = {
+                    showPracticeMode = false
+                    currentUser = auth.currentUser
+                },
+                onPlayPracticeMode = { showPracticeMode = true }
+            )
+        }
     } else {
         val uid = user.uid
         val displayName = user.displayName ?: "কুইজ খেলোয়াড়"
@@ -112,6 +173,99 @@ private fun AppContent() {
                 currentUserId = uid,
                 initialDisplayName = displayName
             )
+        }
+    }
+}
+
+@Composable
+private fun FirebaseConfigMissingScreen(
+    onPlayPracticeMode: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 3.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.errorContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CloudOff,
+                        contentDescription = "Firebase কনফিগারেশন নেই",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+                Text(
+                    text = "Firebase কনফিগারেশন পাওয়া যায়নি",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "এই APK ফাইলটি app/google-services.json ছাড়াই তৈরি হয়েছে, তাই Google Sign-In ও লাইভ লিডারবোর্ড চালু হতে পারেনি।",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "সমাধান:\n১. GitHub রিপোজিটরিতে যান → Settings → Secrets and variables → Actions\n২. নতুন Secret তৈরি করুন: নাম GOOGLE_SERVICES_JSON\n৩. আপনার app/google-services.json ফাইলের সম্পূর্ণ লেখা পেস্ট করে সেভ করুন\n৪. আবার Build Android APK রান করে নতুন APK ইনস্টল করুন।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+                Button(
+                    onClick = onPlayPracticeMode,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("missing_config_practice_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = " সাইন-ইন ছাড়াই কুইজ খেলুন (প্র্যাকটিস মোড)",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "অথবা AI Studio-এর Settings মেনু থেকে সরাসরি APK ডাউনলোড করুন।",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }

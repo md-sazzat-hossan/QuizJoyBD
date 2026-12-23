@@ -29,12 +29,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,6 +68,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.CancellationException
@@ -88,6 +91,10 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
+    if (FirebaseApp.getApps(context).isEmpty()) {
+        onUnauthenticated()
+        return
+    }
     if (FirebaseAuth.getInstance().currentUser != null) {
         onAuthSuccess()
         return
@@ -99,6 +106,10 @@ fun attemptAutoSignIn(
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
+        onUnauthenticated()
+        return
+    }
+    if (clientId.isBlank() || clientId == "missing-google-services-json") {
         onUnauthenticated()
         return
     }
@@ -145,7 +156,14 @@ fun onGoogleSignInClicked(
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
-        onAuthError("Google Sign-In কনফিগারেশন পাওয়া যায়নি (default_web_client_id)।")
+        onAuthError("Google Sign-In কনফিগারেশন পাওয়া যায়নি (default_web_client_id)। নিচের প্র্যাকটিস মোডে কুইজ খেলতে পারেন।")
+        return
+    }
+    if (clientId.isBlank() || clientId == "missing-google-services-json") {
+        onAuthError(
+            "এই APK-তে Firebase google-services.json যোগ করা হয়নি। " +
+                "GitHub Secrets-এ GOOGLE_SERVICES_JSON যোগ করে আবার বিল্ড করুন, অথবা নিচের প্র্যাকটিস মোডে কুইজ খেলুন।"
+        )
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -162,16 +180,25 @@ fun onGoogleSignInClicked(
                     .await()
                 onAuthSuccess()
             } else {
-                onAuthError("অপ্রত্যাশিত ক্রেডেনশিয়াল টাইপ।")
+                onAuthError("অপ্রত্যাশিত ক্রেডেনশিয়াল টাইপ। আবার চেষ্টা করুন।")
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
+            onAuthError(
+                "Google Sign-In বন্ধ হয়ে গেছে বা ব্যর্থ হয়েছে। " +
+                    "যদি পপআপ নিজে থেকেই বন্ধ হয়, তবে Firebase Console-এ এই APK-এর SHA-1 ফিংগারপ্রিন্ট যোগ করা আছে কি না যাচাই করুন। " +
+                    "এখন চাইলে নিচে থেকে প্র্যাকটিস মোডে কুইজ খেলতে পারেন।"
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "সাইন-ইন সম্পন্ন হয়নি। আবার চেষ্টা করুন।")
+            val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            onAuthError(
+                "Google Sign-In সম্পন্ন হয়নি ($detail)। " +
+                    "ইন্টারনেট ও Firebase SHA-1 কনফিগারেশন যাচাই করুন অথবা প্র্যাকটিস মোডে খেলুন।"
+            )
         }
     }
 }
@@ -197,7 +224,8 @@ fun signOutFromGoogle(
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    onPlayPracticeMode: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -357,6 +385,28 @@ fun AuthScreen(
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                 }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = onPlayPracticeMode,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("practice_mode_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "সাইন-ইন ছাড়াই কুইজ খেলুন (প্র্যাকটিস মোড)",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
