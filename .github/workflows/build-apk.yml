@@ -18,12 +18,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show repo diagnostics
-        run: |
-          ls -la
-          ls -la gradle/wrapper || true
-          ls -la app/google-services.json app/src/main/res/values/firebase_applet_config.xml || true
-
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -39,6 +33,7 @@ jobs:
           echo "Using Android SDK at: $SDK_ROOT"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK_ROOT" > local.properties
 
           SDKMANAGER=""
           for candidate in \
@@ -56,24 +51,21 @@ jobs:
             yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
             set -o pipefail
             "$SDKMANAGER" --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || true
-          else
-            echo "sdkmanager not found; continuing with preinstalled SDK."
           fi
 
-          # Handle android-37 vs android-37.0 directory naming mismatch on ubuntu-latest
           mkdir -p "$SDK_ROOT/platforms"
           if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
             ln -s "$SDK_ROOT/platforms/android-37.0" "$SDK_ROOT/platforms/android-37"
-            echo "Linked android-37 -> android-37.0"
           elif [ -d "$SDK_ROOT/platforms/android-37" ] && [ ! -e "$SDK_ROOT/platforms/android-37.0" ]; then
             ln -s "$SDK_ROOT/platforms/android-37" "$SDK_ROOT/platforms/android-37.0"
-            echo "Linked android-37.0 -> android-37"
           fi
 
-          echo "Installed platforms:"
-          ls -la "$SDK_ROOT/platforms" || true
-          echo "Installed build-tools:"
-          ls -la "$SDK_ROOT/build-tools" || true
+          {
+            echo "### Environment"
+            echo "- SDK_ROOT: \`$SDK_ROOT\`"
+            echo "- Platforms: $(ls "$SDK_ROOT/platforms" 2>/dev/null | tr '\n' ' ')"
+            echo "- Build-tools: $(ls "$SDK_ROOT/build-tools" 2>/dev/null | tr '\n' ' ')"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -98,17 +90,32 @@ jobs:
                 -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
-          ls -la debug.keystore
 
       - name: Build Debug APK
         run: |
-          java -version
-          gradle --version
+          set +e
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            CMD="./gradlew :app:assembleDebug --no-daemon --stacktrace -Dorg.gradle.configuration-cache=false"
           else
-            gradle :app:assembleDebug --no-daemon --stacktrace
+            CMD="gradle :app:assembleDebug --no-daemon --stacktrace -Dorg.gradle.configuration-cache=false"
+          fi
+          echo "Running: $CMD"
+          $CMD 2>&1 | tee /tmp/gradle-build.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$STATUS" -ne 0 ]; then
+            echo "=== FAILURE SUMMARY ==="
+            ERROR_EXCERPT=$(grep -E -A 4 "FAILURE:|What went wrong:|ERROR:|Exception:|Could not " /tmp/gradle-build.log | head -n 40 || tail -n 30 /tmp/gradle-build.log)
+            echo "$ERROR_EXCERPT"
+            {
+              echo "### APK Build Failed (exit $STATUS)"
+              echo '```'
+              echo "$ERROR_EXCERPT"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$STATUS"
           fi
 
       - name: Upload APK artifact
