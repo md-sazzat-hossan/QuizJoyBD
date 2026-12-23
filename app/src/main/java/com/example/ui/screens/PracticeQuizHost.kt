@@ -41,7 +41,7 @@ import com.example.data.BengaliQuizBank
 import com.example.data.DateUtils
 import com.example.data.MonthlyScore
 import com.example.ui.QuizSessionState
-import com.example.ui.components.AdInterstitialDialog
+import com.example.ui.components.QuizInterstitialAdHost
 
 /**
  * Local in-memory quiz experience that requires zero Firebase / network access.
@@ -222,7 +222,7 @@ fun PracticeQuizHost(
     }
 
     if (session.showAdInterstitial) {
-        AdInterstitialDialog(
+        QuizInterstitialAdHost(
             onDismiss = { session = session.copy(showAdInterstitial = false) }
         )
     }

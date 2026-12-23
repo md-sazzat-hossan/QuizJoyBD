@@ -71,12 +71,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.ads.UnityAdsManager
 import com.example.data.QuizRepository
 import com.example.data.UiState
 import com.example.ui.QuizViewModel
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOutFromGoogle
-import com.example.ui.components.AdInterstitialDialog
+import com.example.ui.components.QuizInterstitialAdHost
 import com.example.ui.screens.LeaderboardScreen
 import com.example.ui.screens.PracticeQuizHost
 import com.example.ui.screens.ProfileReferralScreen
@@ -102,6 +103,7 @@ private enum class AppTab(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UnityAdsManager.initialize(this)
         enableEdgeToEdge()
         setContent {
             QuizJoyTheme {
@@ -450,7 +452,7 @@ private fun QuizMainShell(
     }
 
     if (session.showAdInterstitial) {
-        AdInterstitialDialog(
+        QuizInterstitialAdHost(
             onDismiss = viewModel::dismissAdInterstitial
         )
     }

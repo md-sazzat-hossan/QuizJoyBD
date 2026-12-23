@@ -28,7 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,21 +36,72 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ads.AdConfig
+import com.example.ads.UnityAdsManager
 import com.example.data.DateUtils.toBengaliDigits
+import com.example.ui.auth.findActivity
 import kotlinx.coroutines.delay
+
+/**
+ * Attempts to show a real preloaded Unity Ads interstitial.
+ * Falls back to [AdInterstitialDialog] only when the SDK has no ad ready (e.g., offline,
+ * no fill, account/app pending review, or mismatched Ad Unit ID).
+ */
+@Composable
+fun QuizInterstitialAdHost(
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val adState by UnityAdsManager.state.collectAsStateWithLifecycle()
+    var showFallbackDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val activity = context.findActivity()
+        val launched = if (activity != null) {
+            UnityAdsManager.showInterstitialIfReady(
+                activity = activity,
+                onAdFinished = onDismiss
+            )
+        } else {
+            false
+        }
+        if (!launched) {
+            showFallbackDialog = true
+        }
+    }
+
+    if (showFallbackDialog) {
+        val statusText = when {
+            !adState.isInitialized && adState.isInitializing ->
+                "Unity Ads চালু হচ্ছে (Game ID: ${AdConfig.UNITY_GAME_ID})..."
+            adState.isLoading ->
+                "Unity Ads বিজ্ঞাপন লোড হচ্ছে (Ad Unit: ${AdConfig.UNITY_INTERSTITIAL_PLACEMENT})..."
+            !adState.lastError.isNullOrBlank() ->
+                "বিজ্ঞাপন লোড হয়নি: ${adState.lastError}"
+            else ->
+                "এই মুহূর্তে কোনো লাইভ বিজ্ঞাপন পাওয়া যায়নি (Game ID: ${AdConfig.UNITY_GAME_ID}, Ad Unit: ${AdConfig.UNITY_INTERSTITIAL_PLACEMENT})।"
+        }
+        AdInterstitialDialog(
+            onDismiss = onDismiss,
+            statusMessage = statusText
+        )
+    }
+}
 
 @Composable
 fun AdInterstitialDialog(
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    statusMessage: String? = null
 ) {
-    var secondsLeft by remember { mutableIntStateOf(AdConfig.SKIP_DELAY_SECONDS) }
+    var secondsLeft by remember { androidx.compose.runtime.mutableIntStateOf(AdConfig.SKIP_DELAY_SECONDS) }
     val canSkip = secondsLeft <= 0
 
     LaunchedEffect(Unit) {
@@ -97,7 +148,7 @@ fun AdInterstitialDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "বিজ্ঞাপন • Unity Ads Ready",
+                            text = "বিজ্ঞাপন • Unity Ads (${AdConfig.UNITY_INTERSTITIAL_PLACEMENT})",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -178,11 +229,24 @@ fun AdInterstitialDialog(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "এখানে আপনার Unity Ads বা AdMob ইন্টারস্টিশিয়াল বিজ্ঞাপন প্রদর্শিত হবে। GitHub-এ আপলোড করার পর AdManager.kt-এ আপনার Game ID বসালেই লাইভ বিজ্ঞাপন চালু হবে।",
+                            text = statusMessage
+                                ?: "এই মুহূর্তে কোনো Unity Ads বিজ্ঞাপন পাওয়া যায়নি। ইন্টারনেট সংযোগ ও Unity Dashboard-এর Ad Unit ID (${AdConfig.UNITY_INTERSTITIAL_PLACEMENT}) যাচাই করুন।",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.88f),
                             textAlign = TextAlign.Center
                         )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color.White.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "Game ID: ${AdConfig.UNITY_GAME_ID} • Ad Unit: ${AdConfig.UNITY_INTERSTITIAL_PLACEMENT}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                 }
 
